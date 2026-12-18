@@ -30,6 +30,14 @@ const getStatusBadgeClass = (status) => {
   }
 };
 
+const normalizeTenantName = (value) =>
+  String(value || '')
+    .replace(/[\u00A0\u200B-\u200D\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^["']|["']$/g, '')
+    .trim()
+    .toLowerCase();
+
 const ModalSuspenderSalao = ({ isOpen, onClose, tenant, onConfirm, isSubmitting }) => {
   const [confirmName, setConfirmName] = useState('');
   const [reason, setReason] = useState('');
@@ -43,7 +51,8 @@ const ModalSuspenderSalao = ({ isOpen, onClose, tenant, onConfirm, isSubmitting 
 
   if (!isOpen || !tenant) return null;
 
-  const isNameMatch = confirmName.trim().toLowerCase() === (tenant.name || '').trim().toLowerCase();
+  const isNameMatch = Boolean(normalizeTenantName(confirmName)) &&
+    normalizeTenantName(confirmName) === normalizeTenantName(tenant.name);
   const isReasonValid = reason.trim().length >= 5;
   const canSubmit = isNameMatch && isReasonValid && !isSubmitting;
 
@@ -150,6 +159,12 @@ const ModalSuspenderSalao = ({ isOpen, onClose, tenant, onConfirm, isSubmitting 
           </div>
 
           {/* Rodapé com Ações */}
+          {isNameMatch && !isReasonValid && (
+            <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-sm">info</span>
+              Preencha o motivo da suspensão acima (mínimo 5 caracteres) para liberar a confirmação.
+            </p>
+          )}
           <div className="pt-2 flex items-center justify-end gap-3 border-t border-stone-100">
             <button
               type="button"
@@ -173,6 +188,131 @@ const ModalSuspenderSalao = ({ isOpen, onClose, tenant, onConfirm, isSubmitting 
                 <>
                   <span className="material-symbols-outlined text-base">lock</span>
                   <span>Confirmar Suspensão</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+const ModalExcluirSalao = ({ isOpen, onClose, tenant, onConfirm, isSubmitting }) => {
+  const [confirmName, setConfirmName] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setConfirmName('');
+    }
+  }, [isOpen]);
+
+  if (!isOpen || !tenant) return null;
+
+  const isNameMatch = Boolean(normalizeTenantName(confirmName)) &&
+    normalizeTenantName(confirmName) === normalizeTenantName(tenant.name);
+  const canSubmit = isNameMatch && !isSubmitting;
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!canSubmit) return;
+    onConfirm({ confirm_tenant_name: confirmName.trim() });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+      <div
+        className="bg-white w-full max-w-lg rounded-[28px] shadow-2xl border border-stone-200 overflow-hidden flex flex-col"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-delete-tenant-title"
+      >
+        <div className="bg-rose-50 border-b border-rose-100 p-6 flex items-start gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[28px]">delete_forever</span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 id="modal-delete-tenant-title" className="font-display font-bold text-xl text-stone-900 leading-tight">
+              Excluir Salão Permanentemente
+            </h2>
+            <p className="text-xs text-stone-500 mt-1">
+              Permitido apenas porque este salão não possui nenhum cliente cadastrado.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="text-stone-400 hover:text-stone-600 p-1 rounded-full transition-colors"
+            aria-label="Fechar"
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-5">
+          <div className="bg-rose-50/60 border border-rose-200 rounded-2xl p-4 text-xs text-rose-900 space-y-1.5">
+            <div className="font-semibold flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-rose-600 text-base">warning</span>
+              Atenção: esta ação é irreversível!
+            </div>
+            <p className="text-rose-800 leading-relaxed">
+              O salão, sua equipe, serviços, configurações e faturas vinculadas serão removidos definitivamente do banco de dados.
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1.5">
+              Confirmação de Segurança <span className="text-rose-600">*</span>
+            </label>
+            <p className="text-xs text-stone-600 mb-2">
+              Para confirmar a exclusão, digite exatamente <strong className="text-stone-900 font-semibold select-all bg-stone-100 px-1.5 py-0.5 rounded border border-stone-200">"{tenant.name}"</strong> abaixo:
+            </p>
+            <input
+              type="text"
+              required
+              value={confirmName}
+              onChange={(e) => setConfirmName(e.target.value)}
+              placeholder={`Digite "${tenant.name}"`}
+              className="w-full bg-white border border-stone-200 rounded-xl p-3 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all"
+            />
+            {confirmName && !isNameMatch && (
+              <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                <span className="material-symbols-outlined text-xs">error</span>
+                O nome digitado não coincide com o nome oficial do salão.
+              </p>
+            )}
+            {isNameMatch && (
+              <p className="text-[11px] text-emerald-600 mt-1 flex items-center gap-1 font-medium">
+                <span className="material-symbols-outlined text-xs">check_circle</span>
+                Nome confirmado com sucesso.
+              </p>
+            )}
+          </div>
+
+          <div className="pt-2 flex items-center justify-end gap-3 border-t border-stone-100">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="px-5 py-2.5 rounded-xl border border-stone-200 text-stone-700 font-medium text-sm hover:bg-stone-50 transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="px-5 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-semibold text-sm transition-all shadow-sm hover:shadow disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              {isSubmitting ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                  <span>Excluindo...</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-base">delete_forever</span>
+                  <span>Excluir Permanentemente</span>
                 </>
               )}
             </button>
@@ -407,10 +547,12 @@ const TenantDetailAdmin = () => {
   });
   const [isSaving, setIsSaving] = useState(false);
 
-  // States for Suspend & Reactivate (Item H7)
+  // States for Suspend, Reactivate & Delete (Item H7)
   const [isSuspendModalOpen, setIsSuspendModalOpen] = useState(false);
   const [isSuspending, setIsSuspending] = useState(false);
   const [isReactivating, setIsReactivating] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [isSlugUnlocked, setIsSlugUnlocked] = useState(false);
 
   useEffect(() => {
@@ -587,6 +729,21 @@ const TenantDetailAdmin = () => {
       showError(err.message || 'Erro ao reativar salão.');
     } finally {
       setIsReactivating(false);
+    }
+  };
+
+  const handleConfirmDelete = async ({ confirm_tenant_name }) => {
+    setIsDeleting(true);
+    try {
+      await api.superadmin.deleteTenant(id, { confirm_tenant_name });
+      showSuccess('Salão excluído permanentemente com sucesso.');
+      setIsDeleteModalOpen(false);
+      navigate('/superadmin/tenants');
+    } catch (err) {
+      console.error('Erro ao excluir salão:', err);
+      showError(err.message || 'Não foi possível excluir o salão.');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -932,14 +1089,14 @@ const TenantDetailAdmin = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setEditForm({...editForm, status: 'cancelled'})}
+                      onClick={() => setEditForm({...editForm, status: 'inactive'})}
                       className={`px-5 py-2 rounded-full font-medium transition-all cursor-pointer ${
-                        editForm.status === 'cancelled'
+                        editForm.status === 'inactive'
                           ? 'bg-[#7C3A4D] text-white shadow-2xs font-semibold'
                           : 'text-stone-600 hover:text-stone-900'
                       }`}
                     >
-                      Cancelado
+                      Inativo
                     </button>
                   </div>
                 </div>
@@ -1032,7 +1189,7 @@ const TenantDetailAdmin = () => {
                   Ao suspender, ninguém do salão (gestor, profissionais e clientes) consegue acessar. Use em caso de inadimplência ou cancelamento. A ação pede o nome do salão e um motivo, e fica registrada na auditoria.
                 </p>
 
-                <div className="pt-2">
+                <div className="pt-2 space-y-2.5">
                   {tenant.status === 'active' ? (
                     <button 
                       type="button"
@@ -1055,6 +1212,23 @@ const TenantDetailAdmin = () => {
                       )}
                     </button>
                   )}
+
+                  <div className="pt-2 border-t border-stone-100">
+                    {Number(tenant.client_count || 0) === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setIsDeleteModalOpen(true)}
+                        className="w-full py-2.5 px-4 rounded-full border border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-600 hover:text-white hover:border-rose-600 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">delete_forever</span>
+                        <span>Excluir salão permanentemente</span>
+                      </button>
+                    ) : (
+                      <p className="text-[11px] text-stone-500 leading-relaxed text-center px-2">
+                        Exclusão indisponível: este salão possui <strong>{tenant.client_count}</strong> {Number(tenant.client_count) === 1 ? 'cliente cadastrado' : 'clientes cadastrados'}.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1387,6 +1561,14 @@ const TenantDetailAdmin = () => {
         tenant={tenant}
         onConfirm={handleConfirmSuspend}
         isSubmitting={isSuspending}
+      />
+
+      <ModalExcluirSalao
+        isOpen={isDeleteModalOpen}
+        onClose={() => setIsDeleteModalOpen(false)}
+        tenant={tenant}
+        onConfirm={handleConfirmDelete}
+        isSubmitting={isDeleting}
       />
 
       {/* Modal: Redefinir Senha de Cliente pelo Super Admin */}

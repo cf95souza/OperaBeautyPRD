@@ -792,9 +792,10 @@ export const api = {
         method: 'POST',
       });
     },
-    async deleteTenant(id) {
+    async deleteTenant(id, payload = null) {
       return request(`/superadmin/tenants/${id}`, {
         method: 'DELETE',
+        ...(payload ? { body: JSON.stringify(payload) } : {}),
       });
     },
     async updateStaffPassword(id, password) {

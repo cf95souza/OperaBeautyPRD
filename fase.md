@@ -1709,3 +1709,8 @@ Os prints do sistema antigo (`docs/layout/atual/...` no plano) **não estão no 
   - Suíte Jest `backend/tests/hybridBillingCardAndRecurrence.test.js` (6/6 testes aprovados).
   - Suíte de regressão `backend/tests/plansV2AndSaasCoupons.test.js` (10/10 testes aprovados).
   - Compilação Vite para produção (`npm run build`) concluída com êxito em 5.39s.
+
+- [x] **G40.6 — Correção de Suspensão, Status `inactive` e Exclusão Segura de Salão sem Clientes**:
+  - **Normalização na Confirmação de Suspensão**: `ModalSuspenderSalao` e `suspendTenant` (`backend/services/superadminService.js`) agora normalizam espaços múltiplos, NBSP e caracteres invisíveis na comparação do nome do salão, além de exibir orientação clara quando falta preencher o motivo (>= 5 caracteres).
+  - **Correção de Validação de Status**: Corrigido o botão do segmented control em `src/pages/superadmin/TenantDetailAdmin.jsx` de `'cancelled'` para `'inactive'` (em conformidade com o enum `active | inactive | suspended` da API) e ajustado `updateTenant` para permitir alternância administrativa para `'inactive'` sem exigir fluxo de suspensão.
+  - **Exclusão Permanente Condicional (`ModalExcluirSalao`)**: Adicionada verificação de `client_count` em `getTenantById` e `deleteTenant` — salões com 0 clientes cadastrados podem ser excluídos permanentemente pela Zona de Risco com confirmação do nome e registro em auditoria (`DELETE_TENANT`); salões com clientes cadastrados permanecem protegidos contra exclusão.

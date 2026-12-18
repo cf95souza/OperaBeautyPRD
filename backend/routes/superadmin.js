@@ -331,8 +331,9 @@ router.post('/tenants/:id/reactivate', validate(reactivateTenantSchema), async (
 
 router.delete('/tenants/:id', validate(deleteTenantSchema), async (req, res) => {
   const { id } = req.params;
+  const confirmTenantName = req.body?.confirm_tenant_name;
   try {
-    const deleted = await deleteTenant(id);
+    const deleted = await deleteTenant(id, confirmTenantName, req);
     return res.json({ message: 'Salão excluído com sucesso.', tenant: deleted });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });

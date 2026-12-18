@@ -2942,3 +2942,7 @@ Com o container rodando, você deve aplicar o DDL (script que cria as tabelas) d
     * **Anual**: Salão tem 2 meses grátis (17% OFF) e pode pagar à vista no PIX ou **parcelar em até 12x no Cartão de Crédito** via Checkout Seguro do Mercado Pago.
   - **3. Experiência de Cupom Unificada**:
     * Campo de cupom visível no modal/checkout antes da escolha da forma de pagamento, com aplicação instantânea, feedback do valor original tachado, desconto aplicado e recálculo da ordem no gateway de pagamento.
+  - **4. Gestão de Ciclo de Vida do Salão no Super Admin (Suspensão, Status e Exclusão Condicional)**:
+    * Normalização de nome (`normalizeTenantName`) no modal de suspensão e no backend (`suspendTenant`), evitando rejeição por espaços duplos ou invisíveis.
+    * Correção do botão de status em `TenantDetailAdmin.jsx` de `'cancelled'` para `'inactive'`, alinhado ao schema `z.enum(['active', 'inactive', 'suspended'])`.
+    * Implementada a exclusão permanente de salão na Zona de Risco (`ModalExcluirSalao` + `deleteTenant`) condicionada estritamente a salões com **0 clientes cadastrados**, com limpeza de cache Redis e registro em `cap_audit_logs`.

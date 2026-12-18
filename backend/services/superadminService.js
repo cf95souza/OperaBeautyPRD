@@ -91,7 +91,16 @@ export const listTenantsWithStats = async () => {
 };
 
 export const getTenantById = async (id) => {
-  const result = await pool.query('SELECT id, slug, name, status, plan_price, plan_id, logo_url, primary_color, secondary_color, tertiary_color, banners, banner_url, banner_title, banner_subtitle, welcome_message, address, social_instagram, social_facebook, social_whatsapp, created_at FROM public.cap_tenants WHERE id = $1', [id]);
+  const result = await pool.query(
+    `SELECT t.id, t.slug, t.name, t.status, t.plan_price, t.plan_id, t.logo_url, 
+            t.primary_color, t.secondary_color, t.tertiary_color, t.banners, t.banner_url, 
+            t.banner_title, t.banner_subtitle, t.welcome_message, t.address, 
+            t.social_instagram, t.social_facebook, t.social_whatsapp, t.created_at,
+            (SELECT COUNT(*)::int FROM public.cap_clients c WHERE c.tenant_id = t.id) AS client_count
+     FROM public.cap_tenants t
+     WHERE t.id = $1`,
+    [id]
+  );
   if (result.rows.length === 0) {
     const error = new Error('Salão não encontrado.');
     error.statusCode = 404;
@@ -152,10 +161,21 @@ export const createTenant = async (
   return result.rows[0];
 };
 
+const normalizeTenantName = (value) =>
+  String(value || '')
+    .replace(/[\u00A0\u200B-\u200D\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^["']|["']$/g, '')
+    .trim()
+    .toLowerCase();
+
 export const updateTenant = async (id, name, slug, status, plan_price, plan_id, primary_color, secondary_color, confirmTenantName, suspensionReason, req) => {
-  // Se houver tentativa de suspender via updateTenant direto, exige confirmação segura
-  if (status && (status === 'suspended' || status === 'inactive')) {
-    return await suspendTenant(id, confirmTenantName, suspensionReason, req);
+  // Se houver tentativa de suspender via updateTenant direto, exige confirmação segura quando ainda não estiver suspenso
+  if (status === 'suspended') {
+    const currentStatusCheck = await pool.query('SELECT status FROM public.cap_tenants WHERE id = $1', [id]);
+    if (currentStatusCheck.rows.length > 0 && currentStatusCheck.rows[0].status !== 'suspended') {
+      return await suspendTenant(id, confirmTenantName, suspensionReason, req);
+    }
   }
 
   // 1. Busca estado anterior para comparação de auditoria
@@ -295,10 +315,10 @@ export const suspendTenant = async (id, confirmTenantName, reason, req) => {
 
   const tenant = check.rows[0];
 
-  // Validação estrita do nome digitado
-  const nomeDigitado = (confirmTenantName || '').trim();
-  const nomeReal = (tenant.name || '').trim();
-  if (!nomeDigitado || nomeDigitado.toLowerCase() !== nomeReal.toLowerCase()) {
+  // Validação estrita do nome digitado (com normalização de espaços duplos e invisíveis)
+  const nomeDigitado = normalizeTenantName(confirmTenantName);
+  const nomeReal = normalizeTenantName(tenant.name);
+  if (!nomeDigitado || nomeDigitado !== nomeReal) {
     const error = new Error(`Para suspender a conta, confirme digitando exatamente o nome do salão ("${tenant.name}").`);
     error.statusCode = 400;
     throw error;
@@ -426,19 +446,74 @@ export const reactivateTenant = async (id, req) => {
   return updatedTenant;
 };
 
-export const deleteTenant = async (id) => {
-  const result = await pool.query(
-    `DELETE FROM public.cap_tenants WHERE id = $1 RETURNING id, name`,
+export const deleteTenant = async (id, confirmTenantName = null, req = null) => {
+  const check = await pool.query(
+    `SELECT t.id, t.name, t.slug,
+            (SELECT COUNT(*)::int FROM public.cap_clients c WHERE c.tenant_id = t.id) AS client_count
+     FROM public.cap_tenants t
+     WHERE t.id = $1`,
     [id]
   );
 
-  if (result.rows.length === 0) {
+  if (check.rows.length === 0) {
     const error = new Error('Salão não encontrado.');
     error.statusCode = 404;
     throw error;
   }
 
-  return result.rows[0];
+  const tenant = check.rows[0];
+  const clientCount = Number(tenant.client_count || 0);
+
+  if (clientCount > 0) {
+    const error = new Error(
+      `Não é possível excluir este salão pois ele possui ${clientCount} cliente(s) cadastrado(s). Para preservar o histórico, utilize a opção Suspender.`
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (confirmTenantName !== null && confirmTenantName !== undefined) {
+    const nomeDigitado = normalizeTenantName(confirmTenantName);
+    const nomeReal = normalizeTenantName(tenant.name);
+    if (!nomeDigitado || nomeDigitado !== nomeReal) {
+      const error = new Error(`Para excluir o salão, confirme digitando exatamente "${tenant.name}".`);
+      error.statusCode = 400;
+      throw error;
+    }
+  }
+
+  const result = await pool.query(
+    `DELETE FROM public.cap_tenants WHERE id = $1 RETURNING id, name, slug`,
+    [id]
+  );
+
+  const deleted = result.rows[0];
+
+  if (redisClient && deleted?.slug) {
+    try {
+      await redisClient.del(`tenant_slug:${deleted.slug}`);
+    } catch (cacheErr) {
+      console.error('Erro ao limpar cache Redis após exclusão de salão:', cacheErr);
+    }
+  }
+
+  if (req) {
+    try {
+      await logAudit({
+        req,
+        action: 'DELETE_TENANT',
+        entityName: 'cap_tenants',
+        entityId: id,
+        tenantId: null,
+        oldData: { id: tenant.id, name: tenant.name, slug: tenant.slug, client_count: 0 },
+        newData: null
+      });
+    } catch (auditErr) {
+      console.error('Erro ao registrar auditoria de exclusão de salão:', auditErr);
+    }
+  }
+
+  return deleted;
 };
 
 export const resetStaffPassword = async (id, password) => {
