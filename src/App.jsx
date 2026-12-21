@@ -5,6 +5,7 @@ import { api } from './lib/api';
 
 // --- Context ---
 import { NotificationProvider } from './context/NotificationProvider';
+import { PwaInstallProvider } from './context/PwaInstallContext';
 import { Crown } from 'lucide-react';
 import PwaUpdatePrompt from './components/PwaUpdatePrompt';
 
@@ -219,8 +220,9 @@ import SuperAdminLayout from './components/superadmin/SuperAdminLayout';
 function App() {
   return (
     <NotificationProvider>
-      <PwaUpdatePrompt />
-      <BrowserRouter>
+      <PwaInstallProvider>
+        <PwaUpdatePrompt />
+        <BrowserRouter>
         <Routes>
           {/* Rota Raiz (SaaS Global) */}
           <Route path="/" element={<LandingPage />} />
@@ -336,6 +338,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      </PwaInstallProvider>
     </NotificationProvider>
   );
 }

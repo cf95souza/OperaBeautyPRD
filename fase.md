@@ -1729,3 +1729,17 @@ Os prints do sistema antigo (`docs/layout/atual/...` no plano) **não estão no 
   - Em `AcessoTelefone.jsx` e `CadastroCliente.jsx`, tratado `action === 'complete_registration'` com tela de conclusão de cadastro simplificada.
 - [x] **G41.4 — Testes Automatizados e Build**:
   - Criada suíte Jest `backend/tests/clientPreRegistrationG41.test.js` e validado `npm run build`.
+
+## Fase 53: G42 (Concluída) — Detecção de App PWA Instalado e Modal White-Label de Instalação
+
+- [x] **G42.1 — Contexto Global de Instalação PWA (`src/context/PwaInstallContext.jsx`)**:
+  - Captura global de `beforeinstallprompt` e `appinstalled`, detecção de modo `standalone` (Android/iOS), `getInstalledRelatedApps()` e identificação de iOS Safari.
+  - Controle de adiamento por **3 dias** no `localStorage` por escopo (`client` / `staff` + `tenant_slug`) quando o usuário escolhe "Agora não".
+- [x] **G42.2 — Modal White-Label (`src/components/ui/ModalInstalarPwa.jsx`)**:
+  - Exibe logo, nome e cores do salão (`TenantContext`).
+  - No Android/Desktop: botão de instalação nativa em 1 clique.
+  - No iOS Safari: guia visual de 2 passos (Compartilhar ➔ Adicionar à Tela de Início) com opção "Já adicionei".
+- [x] **G42.3 — Integração na Home do Cliente e Painel Gestor/Equipe**:
+  - Renderizado em `HomeCliente.jsx` (Opção A, respeitando prioridade sobre outros modais abertos) e `AdminLayout.jsx` (Gestor e Profissionais).
+- [x] **G42.4 — Testes Automatizados e Build**:
+  - Criada suíte Jest `backend/tests/pwaInstallPromptG42.test.js` e validado `npm run build`.

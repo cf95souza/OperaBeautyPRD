@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Outlet, Link, useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useTenant } from '../../context/TenantContext';
 import NotificationDropdown from './NotificationDropdown';
+import ModalInstalarPwa from '../ui/ModalInstalarPwa';
 
 const AdminLayout = () => {
   const { tenant_slug } = useParams();
@@ -341,6 +342,9 @@ const AdminLayout = () => {
           <span className="text-sm font-semibold">{notificationToast.message}</span>
         </div>
       )}
+
+      {/* Modal de Instalação PWA para Gestor e Equipe (Android + iOS) */}
+      <ModalInstalarPwa scope={`staff:${tenant_slug || 'default'}`} isStaff />
 
     </div>
   );

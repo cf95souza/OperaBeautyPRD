@@ -9,6 +9,7 @@ import ReviewModal from '../components/ReviewModal';
 import AssinarTermoModal from '../components/AssinarTermoModal';
 import { ModalIndicarAmiga } from '../components/cliente/ModalIndicarAmiga';
 import { ModalSolicitarEmail } from '../components/cliente/ModalSolicitarEmail';
+import ModalInstalarPwa from '../components/ui/ModalInstalarPwa';
 import { Botao } from '../components/ui/Botao';
 import { Chip } from '../components/ui/Chip';
 import { TelaCliente } from '../components/ui/TelaCliente';
@@ -831,6 +832,12 @@ const HomeCliente = () => {
         onClose={() => setShowEmailPromptModal(false)}
         tenantSlug={tenant_slug}
         clientName={session?.name}
+      />
+
+      {/* Modal de Instalação PWA White-Label (Android + iOS) */}
+      <ModalInstalarPwa
+        scope={`client:${tenant_slug || 'default'}`}
+        disabled={Boolean(showReviewModal || selectedConsent || showEmailPromptModal || detalhesModalOpen || indicarModalOpen)}
       />
 
 

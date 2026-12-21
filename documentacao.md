@@ -2956,3 +2956,11 @@ Com o container rodando, você deve aplicar o DDL (script que cria as tabelas) d
   - **3. Conclusão de Cadastro pelo Cliente**:
     * Atualizada a verificação `/api/auth/check-phone` e `/api/auth/check-client` para retornar `action: 'complete_registration'` quando o cliente ainda não definiu senha.
     * Criado endpoint `POST /api/auth/complete-registration` e fluxo simplificado em `AcessoTelefone.jsx` e `CadastroCliente.jsx` para definir senha, ativar a conta e acessar os agendamentos já marcados.
+
+- **21/12/2026 - Fase 53: G42 — Detecção de App PWA Instalado e Modal White-Label de Instalação [Concluída]:**
+  - **1. Contexto Global (`src/context/PwaInstallContext.jsx`)**:
+    * Captura global do evento `beforeinstallprompt` e `appinstalled` desde a raiz da aplicação (`App.jsx`), além de detectar modo `standalone` e `navigator.getInstalledRelatedApps()`.
+    * Persistência em `localStorage` por escopo (`client:<slug>` e `staff:<slug>`) com cooldown de **3 dias** ao clicar em "Agora não".
+  - **2. Modal White-Label (`src/components/ui/ModalInstalarPwa.jsx`)**:
+    * Exibe a identidade visual do salão (logo e nome) com adaptação automática: instalação nativa em 1 toque no Android/Desktop e guia visual de 2 passos para Safari no iOS.
+    * Integrado na Home do Cliente (`HomeCliente.jsx`) e no painel do Gestor/Equipe (`AdminLayout.jsx`).
