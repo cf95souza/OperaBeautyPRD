@@ -2946,3 +2946,13 @@ Com o container rodando, você deve aplicar o DDL (script que cria as tabelas) d
     * Normalização de nome (`normalizeTenantName`) no modal de suspensão e no backend (`suspendTenant`), evitando rejeição por espaços duplos ou invisíveis.
     * Correção do botão de status em `TenantDetailAdmin.jsx` de `'cancelled'` para `'inactive'`, alinhado ao schema `z.enum(['active', 'inactive', 'suspended'])`.
     * Implementada a exclusão permanente de salão na Zona de Risco (`ModalExcluirSalao` + `deleteTenant`) condicionada estritamente a salões com **0 clientes cadastrados**, com limpeza de cache Redis e registro em `cap_audit_logs`.
+
+- **21/12/2026 - Fase 52: G41 — Pré-Cadastro Rápido de Clientes na Agenda e Conclusão de Cadastro pelo Cliente [Concluída]:**
+  - **1. Banco de Dados (`migrations/phase52_client_pre_registration.sql`)**:
+    * Alterada a coluna `password_hash` de `cap_clients` para aceitar `NULL` em pré-cadastros de recepção e adicionada a coluna `registration_completed BOOLEAN NOT NULL DEFAULT TRUE`.
+  - **2. Pré-Cadastro na Agenda (Gestor e Profissional)**:
+    * Criado serviço `quickPreRegisterClient` e rota `POST /api/clients/pre-register` (`manager` e `professional`) para cadastrar rapidamente apenas com nome e telefone (ou selecionar o cliente caso o telefone já exista).
+    * Atualizado `src/components/NewAppointmentModal.jsx` com formulário inline de pré-cadastro e seleção imediata no agendamento.
+  - **3. Conclusão de Cadastro pelo Cliente**:
+    * Atualizada a verificação `/api/auth/check-phone` e `/api/auth/check-client` para retornar `action: 'complete_registration'` quando o cliente ainda não definiu senha.
+    * Criado endpoint `POST /api/auth/complete-registration` e fluxo simplificado em `AcessoTelefone.jsx` e `CadastroCliente.jsx` para definir senha, ativar a conta e acessar os agendamentos já marcados.

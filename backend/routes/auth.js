@@ -17,6 +17,7 @@ import {
   checkClientExists,
   resolveTenantId,
   registerClient,
+  completePreRegistration,
   refreshTokenService,
   logoutService,
   getMe,
@@ -159,6 +160,18 @@ const registerClientSchema = z.object({
     name: z.string().min(2, 'Nome deve ter no mínimo 2 caracteres.'),
     phone: z.string().min(10, 'Telefone inválido.'),
     password: z.string().min(6, 'Senha deve ter no mínimo 6 caracteres.').regex(/[a-zA-Z]/, 'Precisa ter 1 letra.').regex(/[0-9]/, 'Precisa ter 1 número.'),
+    birth_date: z.string().optional().nullable(),
+    ref: z.string().optional().nullable(),
+  }),
+  query: z.any(), params: z.any()
+});
+
+const completeRegistrationSchema = z.object({
+  body: z.object({
+    tenant_id: z.string().uuid('Tenant ID inválido.'),
+    phone: z.string().min(10, 'Telefone inválido.'),
+    password: z.string().min(6, 'Senha deve ter no mínimo 6 caracteres.').regex(/[a-zA-Z]/, 'Precisa ter 1 letra.').regex(/[0-9]/, 'Precisa ter 1 número.'),
+    name: z.string().optional().nullable(),
     birth_date: z.string().optional().nullable(),
     ref: z.string().optional().nullable(),
   }),
@@ -476,7 +489,12 @@ router.get(
       }
 
       const result = await checkClientExists(resolvedTenantId, phone);
-      return res.json({ action: result.exists ? 'login' : 'register' });
+      const action = !result.exists
+        ? 'register'
+        : result.isPreRegistered
+          ? 'complete_registration'
+          : 'login';
+      return res.json({ action });
     } catch (error) {
       if (error.statusCode) return res.status(error.statusCode).json({ error: 'Dados de verificação inválidos.' });
       req.log.error(error, 'Erro ao verificar telefone');
@@ -500,7 +518,12 @@ router.post(
       }
 
       const result = await checkClientExists(resolvedTenantId, phone);
-      return res.json({ action: result.exists ? 'login' : 'register' });
+      const action = !result.exists
+        ? 'register'
+        : result.isPreRegistered
+          ? 'complete_registration'
+          : 'login';
+      return res.json({ action });
     } catch (error) {
       if (error.statusCode) return res.status(error.statusCode).json({ error: 'Dados de verificação inválidos.' });
       req.log.error(error, 'Erro ao checar cliente');
@@ -522,6 +545,23 @@ router.post('/register-client', registerClientLimiter, validate(registerClientSc
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     return res.status(500).json({ error: 'Erro interno.' });
+  }
+});
+
+router.post('/complete-registration', registerClientLimiter, validate(completeRegistrationSchema), async (req, res) => {
+  const { tenant_id, name, phone, password, birth_date, ref } = req.body;
+  try {
+    const client = await completePreRegistration(tenant_id, phone, name, password, birth_date, ref);
+    const payload = { id: client.id, name: client.name, tenant_id: client.tenant_id, role: 'client', phone: client.phone };
+    const deviceId = getRequestDeviceId(req);
+    const authData = await generateAuthData(payload, req.ip, req.headers['user-agent'], null, deviceId);
+
+    setAuthCookies(res, authData, deviceId);
+    return res.status(200).json({ token: authData.token, user: payload });
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+    req.log.error(error, 'Erro ao concluir pré-cadastro do cliente');
+    return res.status(500).json({ error: 'Erro interno ao finalizar cadastro.' });
   }
 });
 

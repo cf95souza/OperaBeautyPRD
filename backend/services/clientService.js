@@ -11,7 +11,7 @@ export const listClients = async (tenantId, limit, offset) => {
   const result = await pool.query(
     `SELECT 
         c.id, c.name, c.phone, c.birth_date, c.vip_tier, c.created_at,
-        c.anamnese_data,
+        c.anamnese_data, c.registration_completed,
         c.no_show_count, c.is_blocked, c.blocked_reason,
         COUNT(a.id) FILTER (WHERE a.status = 'completed') as visits,
         COALESCE(SUM(a.total_price) FILTER (WHERE a.status = 'completed'), 0) as ltv,
@@ -24,6 +24,55 @@ export const listClients = async (tenantId, limit, offset) => {
     [tenantId, limit, offset]
   );
   return result.rows;
+};
+
+/**
+ * Pré-cadastro rápido de cliente na recepção (por Gestor ou Profissional).
+ * Não exige senha; marca registration_completed = FALSE para a cliente concluir depois.
+ * Se o telefone já existir no salão, retorna o cliente existente sem duplicar.
+ */
+export const quickPreRegisterClient = async (tenantId, name, phone) => {
+  const cleanPhone = String(phone || '').replace(/\D/g, '');
+  const cleanName = String(name || '').trim();
+
+  if (!cleanName || cleanName.length < 2) {
+    const error = new Error('Informe o nome do cliente.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (cleanPhone.length < 10) {
+    const error = new Error('Informe um telefone válido com DDD (mínimo 10 dígitos).');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const existCheck = await pool.query(
+    `SELECT id, name, phone, birth_date, vip_tier, registration_completed, created_at
+     FROM public.cap_clients
+     WHERE tenant_id = $1
+       AND (phone = $2 OR regexp_replace(phone, '\\D', '', 'g') = $3)
+     LIMIT 1`,
+    [tenantId, String(phone).trim(), cleanPhone]
+  );
+
+  if (existCheck.rows.length > 0) {
+    return {
+      client: existCheck.rows[0],
+      already_exists: true
+    };
+  }
+
+  const insertRes = await pool.query(
+    `INSERT INTO public.cap_clients (tenant_id, name, phone, password_hash, registration_completed)
+     VALUES ($1, $2, $3, NULL, FALSE)
+     RETURNING id, name, phone, birth_date, vip_tier, registration_completed, created_at`,
+    [tenantId, cleanName, cleanPhone]
+  );
+
+  return {
+    client: insertRes.rows[0],
+    already_exists: false
+  };
 };
 
 export const createClient = async (tenantId, name, phone, password = '123456', birth_date = null, vip_tier = 'Prata') => {

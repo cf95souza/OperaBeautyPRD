@@ -194,6 +194,19 @@ export const api = {
         body: JSON.stringify({ tenant_id: tenantId, name, phone, password, birth_date: birthDate, ref }),
       });
     },
+    async completeRegistration(tenantId, name, phone, password, birthDate, ref) {
+      return request('/auth/complete-registration', {
+        method: 'POST',
+        body: JSON.stringify({
+          tenant_id: tenantId,
+          name: name || null,
+          phone,
+          password,
+          birth_date: birthDate || null,
+          ref: ref || null,
+        }),
+      });
+    },
     async requestClientCode(tenantSlug, phone, purpose = 'reset_password') {
       return request('/auth/client/request-code', {
         method: 'POST',
@@ -358,6 +371,12 @@ export const api = {
     },
     async create(payload) {
       return request('/clients', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    async preRegister(payload) {
+      return request('/clients/pre-register', {
         method: 'POST',
         body: JSON.stringify(payload),
       });

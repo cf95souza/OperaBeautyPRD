@@ -87,8 +87,10 @@ const AcessoTelefone = () => {
       const { action } = await api.auth.checkClientExists(tenant.id, phone);
       if (action === 'login') {
         navigate(`/${tenant_slug}/acesso-senha`, { state: { phone } });
+      } else if (action === 'complete_registration') {
+        navigate(`/${tenant_slug}/cadastro`, { state: { phone, isPreRegistered: true } });
       } else if (action === 'register') {
-        navigate(`/${tenant_slug}/cadastro`, { state: { phone } });
+        navigate(`/${tenant_slug}/cadastro`, { state: { phone, isPreRegistered: false } });
       } else {
         // Fallback para senha
         navigate(`/${tenant_slug}/acesso-senha`, { state: { phone } });

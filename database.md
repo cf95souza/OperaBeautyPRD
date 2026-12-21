@@ -2742,5 +2742,14 @@ ALTER TABLE public.cap_invoices
 
 COMMENT ON COLUMN public.cap_tenants.mp_preapproval_id IS 'ID da assinatura recorrente mensal ativa no Mercado Pago (Preapproval)';
 COMMENT ON COLUMN public.cap_invoices.mp_init_point IS 'URL segura de checkout hospedada no Mercado Pago para pagamento com cartão';
+
+-- 14. Migração Phase 52 (Pré-Cadastro Rápido de Clientes na Recepção)
+ALTER TABLE public.cap_clients
+  ALTER COLUMN password_hash DROP NOT NULL;
+
+ALTER TABLE public.cap_clients
+  ADD COLUMN IF NOT EXISTS registration_completed BOOLEAN NOT NULL DEFAULT TRUE;
+
+COMMENT ON COLUMN public.cap_clients.registration_completed IS 'Indica se o cliente concluiu o cadastro com senha (FALSE para pré-cadastros feitos pelo salão)';
 ```
 

@@ -14,7 +14,8 @@ import {
   Scissors,
   Sparkles,
   Phone,
-  AlertCircle
+  AlertCircle,
+  UserPlus
 } from 'lucide-react';
 import { format, addMinutes, parse, isBefore, isAfter, addDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -33,7 +34,7 @@ const NewAppointmentModal = ({
   onSuccess 
 }) => {
   const { tenant } = useTenant();
-  const { showError } = useNotification();
+  const { showError, showSuccess } = useNotification();
 
   const [step, setStep] = useState(1); // 1 = Cliente/Serviço/Pro, 2 = Horário
   const [loading, setLoading] = useState(false);
@@ -46,6 +47,10 @@ const NewAppointmentModal = ({
   
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedClient, setSelectedClient] = useState(null);
+  const [showPreRegisterForm, setShowPreRegisterForm] = useState(false);
+  const [preRegName, setPreRegName] = useState('');
+  const [preRegPhone, setPreRegPhone] = useState('');
+  const [preRegLoading, setPreRegLoading] = useState(false);
   const [selectedService, setSelectedService] = useState(null);
   const [selectedProfessional, setSelectedProfessional] = useState(null);
   const [selectedDate, setSelectedDate] = useState(initialDate || new Date());
@@ -54,6 +59,68 @@ const NewAppointmentModal = ({
   const [fetchError, setFetchError] = useState(null);
 
   const tenantId = tenant?.id;
+
+  const formatPhoneInput = (value) => {
+    const digits = String(value || '').replace(/\D/g, '').slice(0, 11);
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  };
+
+  const openPreRegisterForm = () => {
+    const raw = searchTerm.trim();
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length >= 6 && digits.length >= raw.replace(/\s/g, '').length / 2) {
+      setPreRegPhone(formatPhoneInput(digits));
+      setPreRegName('');
+    } else {
+      setPreRegName(raw);
+      setPreRegPhone('');
+    }
+    setShowPreRegisterForm(true);
+  };
+
+  const handlePreRegisterSubmit = async (e) => {
+    if (e) e.preventDefault();
+    const cleanPhone = preRegPhone.replace(/\D/g, '');
+    if (preRegName.trim().length < 2) {
+      showError('Informe o nome do cliente (mínimo 2 caracteres).');
+      return;
+    }
+    if (cleanPhone.length < 10) {
+      showError('Informe um telefone válido com DDD (mínimo 10 dígitos).');
+      return;
+    }
+
+    setPreRegLoading(true);
+    try {
+      const res = await api.clients.preRegister({
+        name: preRegName.trim(),
+        phone: cleanPhone
+      });
+      const clientObj = res?.client || res;
+      if (clientObj?.id) {
+        setClients((prev) => {
+          const exists = prev.some((c) => c.id === clientObj.id);
+          return exists ? prev : [clientObj, ...prev];
+        });
+        setSelectedClient(clientObj);
+        setShowPreRegisterForm(false);
+        setSearchTerm('');
+        setPreRegName('');
+        setPreRegPhone('');
+        showSuccess(
+          res?.already_exists
+            ? 'Cliente já cadastrado encontrado e selecionado!'
+            : 'Pré-cadastro salvo! Continue o agendamento.'
+        );
+      }
+    } catch (err) {
+      showError(err?.message || 'Não foi possível criar o pré-cadastro.');
+    } finally {
+      setPreRegLoading(false);
+    }
+  };
 
   // Carregar dados iniciais ao abrir o modal
   useEffect(() => {
@@ -466,16 +533,23 @@ const NewAppointmentModal = ({
                   )}
                 </div>
 
-                {selectedClient ? (
+                  {selectedClient ? (
                   <div className="p-3.5 bg-brand-tint/30 rounded-xl border border-brand/20 flex items-center justify-between">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-full bg-brand-tint border border-gold/40 text-brand flex items-center justify-center font-serif text-sm font-bold shrink-0">
                         {selectedClient.name?.charAt(0).toUpperCase()}
                       </div>
                       <div className="min-w-0">
-                        <span className="font-semibold text-sm text-ink truncate block">
-                          {selectedClient.name}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm text-ink truncate block">
+                            {selectedClient.name}
+                          </span>
+                          {selectedClient.registration_completed === false && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
+                              Pré-cadastro
+                            </span>
+                          )}
+                        </div>
                         {selectedClient.phone && (
                           <span className="text-[11px] text-ink-soft flex items-center gap-1 mt-0.5">
                             <Phone size={10} />
@@ -488,58 +562,151 @@ const NewAppointmentModal = ({
                       Selecionado
                     </span>
                   </div>
-                ) : (
-                  <div className="relative">
-                    <div className="relative flex items-center h-12 bg-bg/50 border border-line rounded-xl px-3.5 transition-all focus-within:border-brand focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand-tint/60">
-                      <Search size={16} className="text-ink-soft/60 shrink-0" />
-                      <input 
-                        type="text" 
-                        placeholder="Buscar cliente por nome ou telefone..." 
-                        value={searchTerm} 
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full h-full bg-transparent pl-2.5 text-xs text-ink placeholder:text-ink-soft/50 outline-none" 
-                      />
-                      {searchTerm && (
-                        <button 
-                          type="button"
-                          onClick={() => setSearchTerm('')} 
-                          className="text-xs text-ink-soft hover:text-ink"
-                        >
-                          Limpar
-                        </button>
-                      )}
+                ) : showPreRegisterForm ? (
+                  <div className="p-4 rounded-xl bg-bg/70 border border-brand/30 space-y-3 animate-fade-in">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-brand flex items-center gap-1.5">
+                        <UserPlus size={14} />
+                        Pré-cadastro Rápido (Cliente conclui com senha depois)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowPreRegisterForm(false)}
+                        className="text-xs text-ink-soft hover:text-ink cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
                     </div>
-
-                    {/* Dropdown de Clientes */}
-                    {searchTerm.trim().length > 0 && (
-                      <div className="absolute top-full left-0 right-0 bg-surface border border-line mt-1.5 rounded-xl shadow-xl z-30 max-h-52 overflow-y-auto p-1 divide-y divide-line/40 animate-fade-in">
-                        {clients
-                          .filter(c => 
-                            c.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                            c.phone?.includes(searchTerm)
-                          )
-                          .map(c => (
-                            <div 
-                              key={c.id} 
-                              onClick={() => { setSelectedClient(c); setSearchTerm(''); }}
-                              className="p-2.5 hover:bg-brand-tint/30 rounded-lg cursor-pointer text-xs flex items-center justify-between transition-colors"
-                            >
-                              <div className="flex items-center gap-2">
-                                <div className="w-6 h-6 rounded-full bg-brand-tint text-brand text-[10px] font-bold flex items-center justify-center shrink-0">
-                                  {c.name?.charAt(0).toUpperCase()}
-                                </div>
-                                <span className="font-semibold text-ink">{c.name}</span>
-                              </div>
-                              <span className="text-[11px] text-ink-soft">{c.phone || ''}</span>
-                            </div>
-                          ))}
-                        {clients.filter(c => c.name?.toLowerCase().includes(searchTerm.toLowerCase())).length === 0 && (
-                          <div className="p-3 text-center text-xs text-ink-soft">
-                            Nenhum cliente cadastrado com esse nome.
-                          </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-medium text-ink-soft mb-1">
+                          Nome da cliente *
+                        </label>
+                        <input
+                          type="text"
+                          value={preRegName}
+                          onChange={(e) => setPreRegName(e.target.value)}
+                          placeholder="Ex: Thais Silva"
+                          className="w-full h-10 bg-white border border-line rounded-xl px-3 text-xs text-ink outline-none focus:border-brand"
+                          autoFocus
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-ink-soft mb-1">
+                          Telefone (WhatsApp) *
+                        </label>
+                        <input
+                          type="tel"
+                          value={preRegPhone}
+                          onChange={(e) => setPreRegPhone(formatPhoneInput(e.target.value))}
+                          placeholder="(11) 99999-9999"
+                          className="w-full h-10 bg-white border border-line rounded-xl px-3 text-xs text-ink outline-none focus:border-brand"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={preRegLoading}
+                        onClick={handlePreRegisterSubmit}
+                        className="px-4 py-2 rounded-full bg-brand hover:bg-brand-hover text-white text-xs font-semibold flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer shadow-xs"
+                      >
+                        {preRegLoading ? (
+                          <>
+                            <Loader2 size={13} className="animate-spin" />
+                            <span>Salvando...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check size={13} />
+                            <span>Salvar e Selecionar</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <div className="relative flex items-center h-12 bg-bg/50 border border-line rounded-xl px-3.5 transition-all focus-within:border-brand focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand-tint/60">
+                        <Search size={16} className="text-ink-soft/60 shrink-0" />
+                        <input 
+                          type="text" 
+                          placeholder="Buscar cliente por nome ou telefone..." 
+                          value={searchTerm} 
+                          onChange={(e) => setSearchTerm(e.target.value)}
+                          className="w-full h-full bg-transparent pl-2.5 text-xs text-ink placeholder:text-ink-soft/50 outline-none" 
+                        />
+                        {searchTerm && (
+                          <button 
+                            type="button"
+                            onClick={() => setSearchTerm('')} 
+                            className="text-xs text-ink-soft hover:text-ink cursor-pointer"
+                          >
+                            Limpar
+                          </button>
                         )}
                       </div>
-                    )}
+
+                      {/* Dropdown de Clientes */}
+                      {searchTerm.trim().length > 0 && (() => {
+                        const searchLower = searchTerm.toLowerCase();
+                        const searchDigits = searchTerm.replace(/\D/g, '');
+                        const filteredClients = clients.filter(c =>
+                          c.name?.toLowerCase().includes(searchLower) ||
+                          c.phone?.includes(searchTerm) ||
+                          (searchDigits.length >= 3 && c.phone?.replace(/\D/g, '').includes(searchDigits))
+                        );
+
+                        return (
+                          <div className="absolute top-full left-0 right-0 bg-surface border border-line mt-1.5 rounded-xl shadow-xl z-30 max-h-60 overflow-y-auto p-1 divide-y divide-line/40 animate-fade-in">
+                            {filteredClients.map(c => (
+                              <div 
+                                key={c.id} 
+                                onClick={() => { setSelectedClient(c); setSearchTerm(''); }}
+                                className="p-2.5 hover:bg-brand-tint/30 rounded-lg cursor-pointer text-xs flex items-center justify-between transition-colors"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <div className="w-6 h-6 rounded-full bg-brand-tint text-brand text-[10px] font-bold flex items-center justify-center shrink-0">
+                                    {c.name?.charAt(0).toUpperCase()}
+                                  </div>
+                                  <span className="font-semibold text-ink">{c.name}</span>
+                                  {c.registration_completed === false && (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">
+                                      Pré-cadastro
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[11px] text-ink-soft">{c.phone || ''}</span>
+                              </div>
+                            ))}
+                            {filteredClients.length === 0 && (
+                              <div className="p-3 text-center text-xs text-ink-soft">
+                                Nenhum cliente encontrado com "{searchTerm}".
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={openPreRegisterForm}
+                              className="w-full p-2.5 text-left text-xs font-semibold text-brand hover:bg-brand-tint/20 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <UserPlus size={14} />
+                              <span>Pré-cadastrar novo cliente rapidamente</span>
+                            </button>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={openPreRegisterForm}
+                        className="text-[11px] font-semibold text-brand hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <UserPlus size={12} />
+                        <span>Cliente novo sem acesso? Fazer pré-cadastro rápido</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

@@ -235,13 +235,81 @@ export const checkClientExists = async (tenant_id, phone) => {
     throw error;
   }
   const result = await pool.query(
-    `SELECT id FROM public.cap_clients 
+    `SELECT id, password_hash, registration_completed
+     FROM public.cap_clients 
      WHERE tenant_id = $1 
        AND (phone = $2 OR regexp_replace(phone, '\\D', '', 'g') = $3)
      LIMIT 1`,
     [tenant_id, phone, cleanPhone]
   );
-  return { exists: result.rows.length > 0 };
+  if (result.rows.length === 0) {
+    return { exists: false, isPreRegistered: false };
+  }
+  const row = result.rows[0];
+  const isPreRegistered = !row.password_hash || row.registration_completed === false;
+  return { exists: true, isPreRegistered };
+};
+
+export const completePreRegistration = async (tenant_id, phone, name, password, birth_date, refCode) => {
+  const cleanPhone = (phone || '').replace(/\D/g, '');
+  if (cleanPhone.length < 10) {
+    const error = new Error('Telefone inválido.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const clientRes = await pool.query(
+    `SELECT id, name, phone, password_hash, registration_completed
+     FROM public.cap_clients
+     WHERE tenant_id = $1
+       AND (phone = $2 OR regexp_replace(phone, '\\D', '', 'g') = $3)
+     LIMIT 1`,
+    [tenant_id, phone, cleanPhone]
+  );
+
+  if (clientRes.rows.length === 0) {
+    const error = new Error('Pré-cadastro não encontrado para este telefone.');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const existing = clientRes.rows[0];
+  if (existing.password_hash && existing.registration_completed !== false) {
+    const error = new Error('Este telefone já possui cadastro completo. Faça login com sua senha.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const finalName = name && name.trim().length >= 2 ? name.trim() : existing.name;
+
+  const updatedRes = await pool.query(
+    `UPDATE public.cap_clients
+     SET name = $1,
+         password_hash = crypt($2, gen_salt('bf')),
+         birth_date = COALESCE($3, birth_date),
+         registration_completed = TRUE
+     WHERE id = $4 AND tenant_id = $5
+     RETURNING id, name, phone, tenant_id`,
+    [finalName, password, birth_date || null, existing.id, tenant_id]
+  );
+
+  const client = updatedRes.rows[0];
+
+  if (refCode) {
+    try {
+      await recordReferralOnSignup(pool, tenant_id, client.id, refCode);
+    } catch (e) {
+      console.error('Erro não crítico ao aplicar referral na conclusão de cadastro:', e);
+    }
+  }
+
+  try {
+    await generateUniqueReferralCode(pool, tenant_id, client.name, client.id);
+  } catch (e) {
+    console.error('Erro não crítico ao gerar referral_code:', e);
+  }
+
+  return client;
 };
 
 export const registerClient = async (tenant_id, name, phone, password, birth_date, refCode) => {

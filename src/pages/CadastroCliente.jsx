@@ -14,6 +14,7 @@ const CadastroCliente = () => {
   const { tenant, login } = useTenant();
 
   const [phone] = useState(location.state?.phone || '');
+  const isPreRegistered = Boolean(location.state?.isPreRegistered);
   const [name, setName] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [password, setPassword] = useState('');
@@ -46,11 +47,11 @@ const CadastroCliente = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!name.trim()) {
+    if (!isPreRegistered && !name.trim()) {
       setError('Por favor, informe seu nome.');
       return;
     }
-    if (!birthDate) {
+    if (!isPreRegistered && !birthDate) {
       setError('Por favor, informe sua data de nascimento.');
       return;
     }
@@ -67,14 +68,23 @@ const CadastroCliente = () => {
     setError(null);
 
     try {
-      const { token, user } = await api.auth.registerClient(
-        tenant.id,
-        name,
-        phone,
-        password,
-        birthDate || null,
-        refCode
-      );
+      const { token, user } = isPreRegistered
+        ? await api.auth.completeRegistration(
+            tenant.id,
+            name.trim() || null,
+            phone,
+            password,
+            birthDate || null,
+            refCode
+          )
+        : await api.auth.registerClient(
+            tenant.id,
+            name,
+            phone,
+            password,
+            birthDate || null,
+            refCode
+          );
       login(user, token);
       if (tenant_slug) {
         sessionStorage.removeItem(`opera_referral_code:${tenant_slug}`);
@@ -96,8 +106,7 @@ const CadastroCliente = () => {
   const hasLetter = /[a-zA-Z]/.test(password);
   const hasNumber = /[0-9]/.test(password);
   const isFormValid =
-    name.trim().length >= 3 &&
-    birthDate &&
+    (isPreRegistered || (name.trim().length >= 3 && birthDate)) &&
     hasMinLength &&
     hasLetter &&
     hasNumber &&
@@ -158,6 +167,18 @@ const CadastroCliente = () => {
                   : 'Finalize seu cadastro para garantir seu presente de boas-vindas na primeira visita.'}
               </p>
             </div>
+          ) : isPreRegistered ? (
+            <>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-tint text-brand text-[11px] font-bold uppercase tracking-wider mb-2">
+                Pré-cadastro encontrado
+              </div>
+              <h1 className="font-display text-[24px] font-semibold text-ink leading-tight mb-1">
+                Ative sua conta!
+              </h1>
+              <p className="font-sans text-[14px] text-ink-soft">
+                Crie uma senha para acessar seus agendamentos já marcados no salão.
+              </p>
+            </>
           ) : (
             <>
               <h1 className="font-display text-[26px] font-semibold text-ink leading-tight mb-1">
@@ -182,13 +203,13 @@ const CadastroCliente = () => {
             {/* Nome Completo */}
             <CampoTexto
               id="name"
-              label="Nome completo"
+              label={isPreRegistered ? 'Nome completo (opcional)' : 'Nome completo'}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Como quer ser chamada(o)?"
-              required
-              autoFocus
+              placeholder={isPreRegistered ? 'Confirme ou atualize seu nome (opcional)' : 'Como quer ser chamada(o)?'}
+              required={!isPreRegistered}
+              autoFocus={!isPreRegistered}
               iconeEsquerda={<User size={20} strokeWidth={1.8} />}
             />
 
@@ -206,11 +227,11 @@ const CadastroCliente = () => {
             {/* Data de Nascimento */}
             <CampoTexto
               id="birthDate"
-              label="Data de nascimento"
+              label={isPreRegistered ? 'Data de nascimento (opcional)' : 'Data de nascimento'}
               type="date"
               value={birthDate}
               onChange={(e) => setBirthDate(e.target.value)}
-              required
+              required={!isPreRegistered}
               iconeEsquerda={<Calendar size={20} strokeWidth={1.8} />}
             />
 

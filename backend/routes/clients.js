@@ -47,6 +47,7 @@ import { validate } from '../middlewares/validate.js';
 import {
   listClients,
   createClient,
+  quickPreRegisterClient,
   importClients,
   updateMe,
   updateClientPassword,
@@ -130,6 +131,14 @@ const createClientSchema = z.object({
   query: z.any(), params: z.any()
 });
 
+const preRegisterClientSchema = z.object({
+  body: z.object({
+    name: z.string().min(2, 'Nome do cliente é obrigatório.'),
+    phone: z.string().min(10, 'Telefone inválido (mínimo 10 dígitos com DDD).')
+  }),
+  query: z.any(), params: z.any()
+});
+
 const importClientsSchema = z.object({
   body: z.object({
     clients: z.array(z.object({
@@ -145,6 +154,20 @@ const importClientsSchema = z.object({
     }).optional()
   }),
   query: z.any(), params: z.any()
+});
+
+// Pré-Cadastro Rápido de Cliente pelo Gestor / Profissional (sem senha; cliente conclui depois)
+router.post('/pre-register', authMiddleware, requireRole(['manager', 'professional']), validate(preRegisterClientSchema), async (req, res) => {
+  const { name, phone } = req.body;
+  const tenantId = req.user.tenant_id;
+  try {
+    const result = await quickPreRegisterClient(tenantId, name, phone);
+    return res.status(result.already_exists ? 200 : 201).json(result);
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+    req.log.error(error, 'Erro ao realizar pré-cadastro de cliente');
+    return res.status(500).json({ error: 'Erro interno ao pré-cadastrar cliente.' });
+  }
 });
 
 // Criar Cliente pelo Gestor / Equipe

@@ -1714,3 +1714,18 @@ Os prints do sistema antigo (`docs/layout/atual/...` no plano) **não estão no 
   - **Normalização na Confirmação de Suspensão**: `ModalSuspenderSalao` e `suspendTenant` (`backend/services/superadminService.js`) agora normalizam espaços múltiplos, NBSP e caracteres invisíveis na comparação do nome do salão, além de exibir orientação clara quando falta preencher o motivo (>= 5 caracteres).
   - **Correção de Validação de Status**: Corrigido o botão do segmented control em `src/pages/superadmin/TenantDetailAdmin.jsx` de `'cancelled'` para `'inactive'` (em conformidade com o enum `active | inactive | suspended` da API) e ajustado `updateTenant` para permitir alternância administrativa para `'inactive'` sem exigir fluxo de suspensão.
   - **Exclusão Permanente Condicional (`ModalExcluirSalao`)**: Adicionada verificação de `client_count` em `getTenantById` e `deleteTenant` — salões com 0 clientes cadastrados podem ser excluídos permanentemente pela Zona de Risco com confirmação do nome e registro em auditoria (`DELETE_TENANT`); salões com clientes cadastrados permanecem protegidos contra exclusão.
+
+## Fase 52: G41 (Concluída) — Pré-Cadastro Rápido de Clientes na Agenda e Conclusão de Cadastro pelo Cliente
+
+- [x] **G41.1 — Banco de Dados (`migrations/phase52_client_pre_registration.sql`)**:
+  - Permitido `password_hash` nulo (`NULL`) na tabela `cap_clients` para suportar pré-cadastros sem senha criados na recepção.
+  - Adicionada coluna `registration_completed BOOLEAN NOT NULL DEFAULT TRUE` (mantendo 100% dos clientes existentes como `TRUE` e novos pré-cadastros como `FALSE`).
+- [x] **G41.2 — Backend de Pré-Cadastro (Gestor & Profissional) e Conclusão (Cliente)**:
+  - Endpoint `POST /api/clients/pre-register` (`manager` e `professional`) para criar pré-cadastro rápido apenas com nome e telefone (retornando o cliente existente se o telefone já estiver cadastrado, sem duplicar).
+  - Atualização de `GET /api/auth/check-phone` e `POST /api/auth/check-client` para retornar `action: 'complete_registration'` quando o cliente estiver em pré-cadastro (`password_hash IS NULL` ou `registration_completed = FALSE`).
+  - Endpoint `POST /api/auth/complete-registration` para a cliente definir sua senha, ativar a conta e autenticar automaticamente mantendo todos os agendamentos já marcados.
+- [x] **G41.3 — Frontend: Pré-Cadastro Inline no Modal `Novo Agendamento` e Fluxo de Conclusão**:
+  - Em `NewAppointmentModal.jsx`, exibido botão `+ Pré-cadastrar novo cliente rapidamente` na busca e formulário inline (Nome + Telefone) que salva e seleciona o cliente imediatamente.
+  - Em `AcessoTelefone.jsx` e `CadastroCliente.jsx`, tratado `action === 'complete_registration'` com tela de conclusão de cadastro simplificada.
+- [x] **G41.4 — Testes Automatizados e Build**:
+  - Criada suíte Jest `backend/tests/clientPreRegistrationG41.test.js` e validado `npm run build`.

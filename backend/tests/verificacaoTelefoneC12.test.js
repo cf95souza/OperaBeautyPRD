@@ -41,9 +41,10 @@ describe('C12 (P1) — Rota Pública de Verificação de Telefone & Proteção c
       expect(authRoutes).toMatch(/\/check-client[\s\S]*?checkPhoneIpLimiter[\s\S]*?checkPhonePhoneLimiter/);
     });
 
-    test('Respostas de verificação devem ser estritamente no formato { action: "login" | "register" } sem vazamento de dados', () => {
-      const checkPhoneMatches = [...authRoutes.matchAll(/action:\s*result\.exists\s*\?\s*['"]login['"]\s*:\s*['"]register['"]/g)];
+    test('Respostas de verificação devem ser estritamente no formato { action: "login" | "register" | "complete_registration" } sem vazamento de dados', () => {
+      const checkPhoneMatches = [...authRoutes.matchAll(/return res\.json\(\{\s*action\s*\}\)|action:\s*result\.exists/g)];
       expect(checkPhoneMatches.length).toBeGreaterThanOrEqual(2);
+      expect(authRoutes).toContain("'complete_registration'");
       expect(authRoutes).not.toMatch(/check-phone[\s\S]*?res\.json\(\{\s*client_id/);
       expect(authRoutes).not.toMatch(/check-phone[\s\S]*?res\.json\(\{\s*name/);
     });
